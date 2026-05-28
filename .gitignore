@@ -1,0 +1,27 @@
+# Local .terraform working directories
+**/.terraform/*
+
+# State files — these belong in the remote backend, never in git
+*.tfstate
+*.tfstate.*
+
+# Crash logs
+crash.log
+crash.*.log
+
+# tfvars may contain secrets/account-specific values; keep examples only
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# CLI override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Saved plan artifacts
+*.tfplan
+*.plan
+
+# NOTE: .terraform.lock.hcl is intentionally committed — do not ignore it.

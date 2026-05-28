@@ -1,0 +1,46 @@
+suite: autoscaling and disruption budget
+tests:
+  - it: renders an HPA with the configured bounds when enabled
+    template: templates/hpa.yaml
+    set:
+      autoscaling.enabled: true
+      autoscaling.minReplicas: 3
+      autoscaling.maxReplicas: 9
+      autoscaling.targetCPUUtilizationPercentage: 65
+    asserts:
+      - isKind:
+          of: HorizontalPodAutoscaler
+      - equal:
+          path: spec.minReplicas
+          value: 3
+      - equal:
+          path: spec.maxReplicas
+          value: 9
+      - equal:
+          path: spec.metrics[0].resource.target.averageUtilization
+          value: 65
+
+  - it: renders no HPA when autoscaling is disabled
+    template: templates/hpa.yaml
+    set:
+      autoscaling.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a PodDisruptionBudget by default
+    template: templates/pdb.yaml
+    asserts:
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.minAvailable
+          value: 2
+
+  - it: omits the PDB when disabled
+    template: templates/pdb.yaml
+    set:
+      pdb.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

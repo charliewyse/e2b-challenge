@@ -1,0 +1,25 @@
+suite: service
+templates:
+  - templates/service.yaml
+tests:
+  - it: defaults to ClusterIP so the chart never mints a public LB unasked
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: ClusterIP
+
+  - it: targets the named app (http) port
+    asserts:
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+
+  - it: honours an overridden service type
+    set:
+      service.type: LoadBalancer
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer

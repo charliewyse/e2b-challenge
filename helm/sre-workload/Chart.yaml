@@ -1,0 +1,19 @@
+apiVersion: v2
+name: sre-workload
+description: Production Helm chart for the E2B SRE interview workload (ghcr.io/e2b-dev/sre-interview)
+type: application
+
+# Chart version — bump on chart changes. Independent of the app version.
+version: 0.1.0
+
+# Default app version shipped by this chart; overridable via image.tag.
+appVersion: "latest"
+
+maintainers:
+  - name: E2B SRE
+    email: sre@e2b.dev
+
+keywords:
+  - e2b
+  - sre
+  - workload

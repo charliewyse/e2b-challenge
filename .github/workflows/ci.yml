@@ -1,0 +1,120 @@
+name: CI
+
+# Validation, linting, security scanning, and tests. Runs on every PR and on main.
+# No cloud credentials are required — everything here is static analysis or runs against
+# mocked providers, so it is fast, free, and safe to run on untrusted PRs.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Pinned runtime floor (repo requires ~> 1.10). Bump deliberately in its own PR.
+  TF_VERSION: "1.10.5"
+
+jobs:
+  fmt:
+    name: terraform fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+
+  validate:
+    name: validate (${{ matrix.root }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        root:
+          - terraform/bootstrap/aws
+          - terraform/bootstrap/gcp
+          - terraform/environments/aws/us-east-1/dev
+          - terraform/environments/gcp/us-central1/dev
+          - terraform/examples/aws-byo
+          - terraform/examples/gcp-byo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      # -backend=false: validate config without touching the real state backend.
+      - run: terraform -chdir=${{ matrix.root }} init -backend=false -input=false
+      - run: terraform -chdir=${{ matrix.root }} validate
+
+  tflint:
+    name: tflint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: latest
+      - run: tflint --init
+      - run: tflint --recursive --format compact
+
+  terraform-test:
+    name: terraform test (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - terraform/modules/workload
+          - terraform/modules/aws/network
+          - terraform/modules/gcp/network
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - run: terraform -chdir=${{ matrix.module }} init -backend=false -input=false
+      # Tests use mock_provider — no cloud, no cluster.
+      - run: terraform -chdir=${{ matrix.module }} test
+
+  helm:
+    name: helm lint / schema / unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: helm lint
+        run: helm lint helm/sre-workload
+      - name: kubeconform (schema validation)
+        run: |
+          curl -sSLo kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz
+          tar -xzf kubeconform.tar.gz
+          helm template r helm/sre-workload \
+            | ./kubeconform -strict -summary -ignore-missing-schemas
+      - name: helm unittest
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest
+          helm unittest helm/sre-workload
+
+  security:
+    name: trivy IaC scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy config scan
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: config
+          scan-ref: .
+          format: table
+          severity: HIGH,CRITICAL
+          # Report-only to start so the pipeline is not blocked by opinionated defaults.
+          # Flip to "1" to make HIGH/CRITICAL misconfigurations fail the build.
+          exit-code: "0"

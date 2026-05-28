@@ -1,0 +1,12 @@
+.DS_Store
+.git
+.gitignore
+*.tmproj
+*.bak
+*.orig
+*~
+.vscode/
+.idea/
+# Chart unit tests (helm-unittest) — not part of the packaged chart
+tests/
+*_test.yaml

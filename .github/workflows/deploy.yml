@@ -1,0 +1,112 @@
+name: Deploy
+
+# Manually-triggered deploy of a single environment root. Two stages:
+#   plan  → produces a reviewed plan artifact
+#   apply → consumes that exact artifact, gated by a protected GitHub Environment
+# This implements the "apply the reviewed plan, never re-plan in apply" discipline.
+#
+# Authentication is keyless via GitHub OIDC (no static cloud keys stored). Configure once:
+#   AWS  — repo secret AWS_ROLE_ARN (an IAM role trusting this repo's OIDC), var AWS_REGION
+#   GCP  — repo secrets GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT
+# And create a GitHub Environment named "production" with required reviewers.
+#
+# NOTE: initial cluster bring-up needs the documented `-target=module.eks|gke` first apply
+# (see README "First-apply ordering"). This workflow is intended for ongoing changes to an
+# environment whose cluster already exists, or for the workload-only (BYO) roots.
+
+on:
+  workflow_dispatch:
+    inputs:
+      root:
+        description: Environment root to deploy
+        required: true
+        type: choice
+        options:
+          - terraform/environments/aws/us-east-1/dev
+          - terraform/environments/gcp/us-central1/dev
+          - terraform/examples/aws-byo
+          - terraform/examples/gcp-byo
+
+permissions:
+  contents: read
+  id-token: write # required for cloud OIDC
+
+concurrency:
+  # Never let two deploys of the same root run at once.
+  group: deploy-${{ github.event.inputs.root }}
+  cancel-in-progress: false
+
+env:
+  TF_VERSION: "1.10.5"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS auth (OIDC)
+        if: contains(github.event.inputs.root, '/aws')
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: GCP auth (OIDC / Workload Identity Federation)
+        if: contains(github.event.inputs.root, '/gcp')
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - run: terraform -chdir=${{ github.event.inputs.root }} init -input=false
+      - run: terraform -chdir=${{ github.event.inputs.root }} plan -input=false -out=tfplan
+
+      - name: Upload plan artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ github.event.inputs.root }}/tfplan
+          retention-days: 5
+
+  apply:
+    needs: plan
+    runs-on: ubuntu-latest
+    # Protected environment → required reviewers approve before apply runs.
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS auth (OIDC)
+        if: contains(github.event.inputs.root, '/aws')
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: GCP auth (OIDC / Workload Identity Federation)
+        if: contains(github.event.inputs.root, '/gcp')
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Download the reviewed plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: ${{ github.event.inputs.root }}
+
+      - run: terraform -chdir=${{ github.event.inputs.root }} init -input=false
+      # Apply the exact plan that was reviewed — no re-planning here.
+      - run: terraform -chdir=${{ github.event.inputs.root }} apply -input=false tfplan

@@ -1,0 +1,20 @@
+# --- Create everything (default) -------------------------------------------
+project_id    = "my-gcp-project"
+region        = "us-central1"
+cluster_name  = "e2b-dev"
+namespace     = "e2b"
+app_image_tag = "latest"
+service_type  = "LoadBalancer"
+
+# create_network = true   # default
+# create_cluster = true   # default
+
+# --- Bring-your-own VPC (example) ------------------------------------------
+# create_network               = false
+# existing_network             = "projects/my-gcp-project/global/networks/my-vpc"
+# existing_subnetwork          = "projects/my-gcp-project/regions/us-central1/subnetworks/my-subnet"
+# existing_pods_range_name     = "pods"
+# existing_services_range_name = "services"
+
+# --- Bring-your-own cluster (example) --------------------------------------
+# create_cluster = false      # connects to the GKE cluster named cluster_name

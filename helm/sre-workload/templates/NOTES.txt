@@ -1,0 +1,14 @@
+{{ .Chart.Name }} ({{ include "sre-workload.fullname" . }}) deployed to namespace {{ .Release.Namespace }}.
+
+App port:      {{ .Values.ports.http }} (http)
+Health port:   {{ .Values.ports.internal }} (liveness {{ .Values.probes.liveness.path }}, readiness {{ .Values.probes.readiness.path }})
+Autoscaling:   {{ if .Values.autoscaling.enabled }}on ({{ .Values.autoscaling.minReplicas }}–{{ .Values.autoscaling.maxReplicas }} replicas, {{ .Values.autoscaling.targetCPUUtilizationPercentage }}% CPU){{ else }}off (fixed {{ .Values.replicaCount }} replicas){{ end }}
+
+Check rollout status:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "sre-workload.fullname" . }}
+
+Port-forward the app locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "sre-workload.fullname" . }} 8080:{{ .Values.service.port }}
+  curl localhost:8080/
+
+See docs/OPERATIONS.md for upgrade, rollback, scaling, and troubleshooting runbooks.

@@ -1,0 +1,121 @@
+# Default values for the sre-workload chart.
+# Production-oriented defaults; override per environment via Terraform or -f values.
+
+image:
+  repository: ghcr.io/e2b-dev/sre-interview
+  tag: "latest" # Pin to an immutable digest/tag in production; see docs/OPERATIONS.md.
+  pullPolicy: IfNotPresent
+
+# Image pull secrets for private registries (the workload image is public; kept for portability).
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Replica count is ignored when autoscaling.enabled = true (HPA owns the replica count).
+replicaCount: 3
+
+# Ports exposed by the container. The app serves on `http`; health/probes live on `internal`.
+ports:
+  http: 8080
+  internal: 9090
+
+service:
+  type: ClusterIP # ClusterIP + Ingress is the portable default; LoadBalancer is cloud-specific.
+  port: 80
+  # annotations for cloud LB tuning when type=LoadBalancer (e.g. NLB on AWS).
+  annotations: {}
+
+# Zero-downtime rolling updates: never drop below desired capacity.
+rollout:
+  strategy: RollingUpdate
+  maxSurge: 25%
+  maxUnavailable: 0
+  minReadySeconds: 10
+  revisionHistoryLimit: 5
+  # progressDeadlineSeconds bounds how long a stuck rollout waits before marking failed.
+  progressDeadlineSeconds: 300
+
+# Probes target the internal port (9090). The image reports 503 "starting" until warm,
+# so the startupProbe gates liveness/readiness during boot.
+probes:
+  startup:
+    path: /ready
+    periodSeconds: 3
+    failureThreshold: 30 # up to ~90s for a slow cold start before giving up
+    timeoutSeconds: 2
+  liveness:
+    path: /health
+    periodSeconds: 10
+    failureThreshold: 3
+    timeoutSeconds: 2
+  readiness:
+    path: /ready
+    periodSeconds: 5
+    failureThreshold: 3
+    timeoutSeconds: 2
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 64Mi
+  limits:
+    # No CPU limit by design: avoids CFS throttling; requests + HPA govern scheduling/scale.
+    memory: 128Mi
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  # targetMemoryUtilizationPercentage: 80  # uncomment to add a memory target
+  # Smooth scale-down to avoid flapping.
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+
+# PodDisruptionBudget keeps capacity during voluntary disruptions (node drains, upgrades).
+pdb:
+  enabled: true
+  minAvailable: 2
+
+# Hardened security context — the image runs cleanly as non-root with a read-only rootfs.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop:
+      - ALL
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {} # e.g. AWS IRSA role ARN or GCP Workload Identity binding
+
+# Spread pods across nodes/zones for resilience.
+topologySpreadConstraints:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podAnnotations: {}
+podLabels: {}
+
+# Extra environment variables for the container (PORT/INTERNAL_PORT come from the image).
+extraEnv: []
+#  - name: LOG_LEVEL
+#    value: info
