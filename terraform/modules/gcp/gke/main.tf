@@ -1,5 +1,4 @@
 resource "google_container_cluster" "primary" {
-  count    = var.create_cluster ? 1 : 0
   name     = var.cluster_name
   location = var.region
   project  = var.project_id
@@ -44,11 +43,10 @@ resource "google_container_cluster" "primary" {
 }
 
 resource "google_container_node_pool" "primary" {
-  count    = var.create_cluster ? 1 : 0
   name     = "${var.cluster_name}-pool"
   location = var.region
   project  = var.project_id
-  cluster  = google_container_cluster.primary[0].name
+  cluster  = google_container_cluster.primary.name
 
   node_count = var.node_count
 
@@ -75,17 +73,4 @@ resource "google_container_node_pool" "primary" {
 
     labels = var.labels
   }
-}
-
-# Bring-your-own: look up an existing cluster the customer already operates.
-data "google_container_cluster" "existing" {
-  count    = var.create_cluster ? 0 : 1
-  name     = var.cluster_name
-  location = var.region
-  project  = var.project_id
-}
-
-locals {
-  cluster_endpoint = var.create_cluster ? google_container_cluster.primary[0].endpoint : data.google_container_cluster.existing[0].endpoint
-  cluster_ca       = var.create_cluster ? google_container_cluster.primary[0].master_auth[0].cluster_ca_certificate : data.google_container_cluster.existing[0].master_auth[0].cluster_ca_certificate
 }

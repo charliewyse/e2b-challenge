@@ -21,8 +21,8 @@ Both buckets are created hardened:
 | Deletion guard | `prevent_destroy` | `prevent_destroy` + `force_destroy = false` |
 
 The default bucket name is `e2b-challenge-terraform-state` on both clouds — matching the
-`backend` blocks in `environments/` and `examples/`. Bucket names are **globally unique**;
-if the name is taken, override `-var state_bucket_name=...` here and in the backends.
+`backend` blocks under `environments/`. Bucket names are **globally unique**; if the name is
+taken, override `-var state_bucket_name=...` here and in the backends.
 
 ## AWS
 

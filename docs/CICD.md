@@ -28,15 +28,13 @@ infrastructure is created in CI.
 
 ### Terraform unit tests (`terraform test` + `mock_provider`)
 
-Located in each module's `tests/*.tftest.hcl`. They use the native test framework (1.6+) with
-mocked providers (1.7+), so they exercise real module logic with zero cloud cost:
+Located in `terraform/modules/workload/tests/*.tftest.hcl`. They use the native test framework
+(1.6+) with a mocked Helm provider (1.7+), so they exercise real module logic with zero cloud
+cost:
 
 - **`modules/workload`** — defaults wire through to the `helm_release` (namespace, atomic,
   create_namespace), the chart path resolves to the bundled chart, `app_version` reflects the
   image tag, and an invalid `service_type` is rejected by variable validation.
-- **`modules/aws/network`** & **`modules/gcp/network`** — the **bring-your-own invariant**:
-  with `create_vpc/create_network = false` the module creates nothing and passes the supplied
-  VPC/subnet/range IDs straight through its outputs.
 
 Run locally:
 
@@ -93,8 +91,9 @@ OIDC. Configure once:
 Then create a GitHub **Environment** named `production` with **required reviewers** — that is
 what gates the apply behind human approval.
 
-### First-apply ordering
+### Scope
 
-Initial cluster bring-up still needs the documented `-target=module.eks|gke` first apply
-(see the README). `deploy.yml` is intended for ongoing changes to an environment whose cluster
-already exists, or for the workload-only `examples/*-byo` roots (which have no ordering caveat).
+`deploy.yml` runs a standard `plan` → `apply` against a full-stack environment root. A clean
+`terraform apply` brings up the whole stack in one pass (the `helm_release` `depends_on` the
+cluster, so the Helm provider's inputs are resolved before it's used), so no special targeting
+or multi-stage bring-up is required.

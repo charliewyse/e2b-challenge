@@ -1,6 +1,4 @@
 module "eks" {
-  count = var.create_cluster ? 1 : 0
-
   source  = "terraform-aws-modules/eks/aws"
   version = "~> 20.0"
 
@@ -26,15 +24,4 @@ module "eks" {
   }
 
   tags = var.tags
-}
-
-# Bring-your-own: look up an existing cluster the customer already operates.
-data "aws_eks_cluster" "existing" {
-  count = var.create_cluster ? 0 : 1
-  name  = var.cluster_name
-}
-
-locals {
-  cluster_endpoint = var.create_cluster ? module.eks[0].cluster_endpoint : data.aws_eks_cluster.existing[0].endpoint
-  cluster_ca       = var.create_cluster ? module.eks[0].cluster_certificate_authority_data : data.aws_eks_cluster.existing[0].certificate_authority[0].data
 }

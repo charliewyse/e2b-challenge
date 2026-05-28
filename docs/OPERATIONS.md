@@ -24,14 +24,10 @@ gcloud container clusters get-credentials <cluster> --region <region> --project 
 Deployments flow through Terraform (infra + release) or Helm (release only).
 
 ```bash
-# Full stack (infra + workload)
+# Full stack (network + cluster + workload)
 cd terraform/environments/aws/us-east-1/dev   # or gcp/us-central1/dev
 terraform plan -out=tfplan
 terraform apply tfplan
-
-# Workload only, existing cluster
-cd terraform/examples/aws-byo
-terraform apply -var cluster_name=<cluster> -var app_image_tag=<tag>
 ```
 
 Ship a new image version by changing `app_image_tag` (Terraform) or
@@ -105,12 +101,8 @@ kubectl -n $NS logs -l app.kubernetes.io/name=$REL --tail=50
 ## Tear down
 
 ```bash
-# Full stack — destroys workload, then cluster, then network
+# Destroys workload, then cluster, then network
 cd terraform/environments/aws/us-east-1/dev   # or gcp/us-central1/dev
-terraform destroy
-
-# Workload only
-cd terraform/examples/aws-byo
 terraform destroy
 ```
 

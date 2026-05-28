@@ -1,9 +1,3 @@
-variable "create_cluster" {
-  description = "If true, provision and manage a GKE cluster + node pool. If false, look up an existing one (bring-your-own cluster)."
-  type        = bool
-  default     = true
-}
-
 variable "project_id" {
   description = "GCP project ID."
   type        = string
@@ -15,12 +9,12 @@ variable "region" {
 }
 
 variable "cluster_name" {
-  description = "Name of the GKE cluster (created or existing)."
+  description = "Name of the GKE cluster."
   type        = string
 }
 
 variable "kubernetes_version" {
-  description = "Minimum control-plane version. Ignored when create_cluster is false."
+  description = "Minimum control-plane version."
   type        = string
   default     = "1.31"
 }
@@ -37,27 +31,23 @@ variable "release_channel" {
 }
 
 variable "network" {
-  description = "VPC network self_link/name. Required when create_cluster is true."
+  description = "VPC network self_link/name."
   type        = string
-  default     = null
 }
 
 variable "subnetwork" {
-  description = "Subnetwork self_link/name. Required when create_cluster is true."
+  description = "Subnetwork self_link/name."
   type        = string
-  default     = null
 }
 
 variable "pods_range_name" {
-  description = "Secondary range name for pods. Required when create_cluster is true."
+  description = "Secondary range name for pods."
   type        = string
-  default     = null
 }
 
 variable "services_range_name" {
-  description = "Secondary range name for services. Required when create_cluster is true."
+  description = "Secondary range name for services."
   type        = string
-  default     = null
 }
 
 variable "enable_private_nodes" {

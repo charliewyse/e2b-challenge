@@ -12,7 +12,7 @@ name: Deploy
 #
 # NOTE: initial cluster bring-up needs the documented `-target=module.eks|gke` first apply
 # (see README "First-apply ordering"). This workflow is intended for ongoing changes to an
-# environment whose cluster already exists, or for the workload-only (BYO) roots.
+# full-stack environment (network + cluster + workload).
 
 on:
   workflow_dispatch:
@@ -24,8 +24,6 @@ on:
         options:
           - terraform/environments/aws/us-east-1/dev
           - terraform/environments/gcp/us-central1/dev
-          - terraform/examples/aws-byo
-          - terraform/examples/gcp-byo
 
 permissions:
   contents: read

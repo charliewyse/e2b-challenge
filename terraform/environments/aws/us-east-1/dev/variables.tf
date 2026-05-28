@@ -5,41 +5,9 @@ variable "region" {
 }
 
 variable "cluster_name" {
-  description = "EKS cluster name (created, or looked up when create_cluster is false)."
+  description = "EKS cluster name."
   type        = string
   default     = "e2b-dev"
-}
-
-# --- Bring-your-own toggles -------------------------------------------------
-
-variable "create_vpc" {
-  description = "Create a VPC, or bring your own via existing_* inputs."
-  type        = bool
-  default     = true
-}
-
-variable "create_cluster" {
-  description = "Create an EKS cluster, or connect to an existing one by name."
-  type        = bool
-  default     = true
-}
-
-variable "existing_vpc_id" {
-  description = "Existing VPC ID (when create_vpc = false)."
-  type        = string
-  default     = null
-}
-
-variable "existing_private_subnet_ids" {
-  description = "Existing private subnet IDs (when create_vpc = false)."
-  type        = list(string)
-  default     = []
-}
-
-variable "existing_public_subnet_ids" {
-  description = "Existing public subnet IDs (when create_vpc = false)."
-  type        = list(string)
-  default     = []
 }
 
 # --- Workload ---------------------------------------------------------------

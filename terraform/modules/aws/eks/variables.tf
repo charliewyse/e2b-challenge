@@ -1,30 +1,22 @@
-variable "create_cluster" {
-  description = "If true, provision and manage an EKS cluster. If false, look up an existing one (bring-your-own cluster)."
-  type        = bool
-  default     = true
-}
-
 variable "cluster_name" {
-  description = "Name of the EKS cluster (created or existing)."
+  description = "Name of the EKS cluster."
   type        = string
 }
 
 variable "kubernetes_version" {
-  description = "Kubernetes control-plane version. Ignored when create_cluster is false."
+  description = "Kubernetes control-plane version."
   type        = string
   default     = "1.31"
 }
 
 variable "vpc_id" {
-  description = "VPC ID to create the cluster in. Required when create_cluster is true."
+  description = "VPC ID to create the cluster in."
   type        = string
-  default     = null
 }
 
 variable "subnet_ids" {
-  description = "Subnet IDs (typically private) for the cluster and nodes. Required when create_cluster is true."
+  description = "Subnet IDs (typically private) for the cluster and nodes."
   type        = list(string)
-  default     = []
 }
 
 variable "endpoint_public_access" {

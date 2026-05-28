@@ -4,38 +4,24 @@
 
 From the assignment: a **production-ready**, **portable** (≥2 clouds), **reusable**
 deployment of a containerized workload on Kubernetes, treating the image as a workload
-shipped to a **remote customer account**. Customers may already own a VPC and/or cluster,
-or expect us to provision them. Packaging matters — this is part of the product.
+shipped to a **remote customer account**. Packaging matters — this is part of the product.
 
-## Layered, create-or-BYO design
+## Layered design
 
-The system is three layers, each a reusable module with a `create_*` toggle:
+The system is three reusable layers, composed in the environment:
 
 ```
-network (create VPC | BYO VPC)
-   └── cluster (create EKS/GKE | BYO cluster)
+network (VPC + subnets, Cloud NAT on GCP)
+   └── cluster (EKS / GKE + private node group)
           └── workload (Helm chart via helm_release)   ← cloud-agnostic
 ```
 
-Each module exposes **identical outputs regardless of the create/BYO path**, so the layer
-above never branches on it. Example (AWS network):
-
-```hcl
-output "vpc_id" {
-  value = var.create_vpc ? module.vpc[0].vpc_id : var.existing_vpc_id
-}
-```
-
-This is what makes one composition serve all four customer situations:
-
-| create_vpc / create_network | create_cluster | Customer situation |
-|------|------|--------------------|
-| true | true | We provision everything |
-| false | true | Customer has a VPC; we add the cluster + workload |
-| true | false | (uncommon) we add a VPC; cluster pre-exists |
-| false | false | Customer has VPC + cluster; we deploy **only the workload** |
-
-The `examples/*-byo` roots are the last row as a dedicated, separately-stated deliverable.
+The network and cluster modules are cloud-specific (EKS and GKE differ materially), but they
+expose the **same output contract** — `vpc_id`/`network`, subnet and secondary-range IDs,
+`cluster_endpoint`, `cluster_ca_certificate`. Because of that, the cloud-agnostic workload
+module and chart deploy onto either cluster with no changes; an environment is simply these
+three modules wired together. Keeping the layers separate also keeps each module small and
+single-responsibility, and makes the network/cluster reusable beyond this one workload.
 
 ## Why a Helm chart for the workload
 
@@ -82,21 +68,20 @@ time**, never long-lived credentials in state:
   the `terraform/environments/<cloud>/<region>/<env>/` directory layout — so adding a region
   (`aws/eu-west-1/dev`) or environment (`aws/us-east-1/prod`) is a directory copy with an
   isolated state and no key collision.
-- **Separate states for separate lifecycles** — the `examples/*-byo` roots keep the
-  workload's state apart from the cluster's. This is the recommended production split: the
-  team that owns the cluster and the team that ships the workload upgrade on different
-  cadences and shouldn't share a state file or blast radius.
-- The full-stack `environments/*` keep cluster + workload in one state for convenience in
-  the "create everything" case, at the cost of the first-apply ordering caveat below.
+- **One state per environment** — network + cluster + workload share a single state. A clean
+  `terraform apply` brings up the whole stack in one pass: the Helm provider reads the cluster's
+  outputs, and because `module.workload` `depends_on` the cluster module, the cluster is fully
+  created before the provider is used — so the provider's arguments are known by the time the
+  `helm_release` is planned/applied.
 
-## Known tradeoff: provider config from same-apply outputs
+## Scaling the state further
 
-The full-stack compositions configure the Helm provider from cluster outputs created in
-the same apply. Terraform cannot configure a provider from values that don't yet exist on
-a clean run, so the first apply provisions the cluster via `-target` before the workload.
-The production-clean alternative — used by `examples/*-byo` — is to keep the workload in a
-separate state that reads the cluster via remote-state/data sources. Both are provided so
-the tradeoff is explicit and the reviewer can see the better pattern in use.
+One state per environment is the right amount of separation for this scope. At larger scale the
+next step is to split cluster and workload into separate states (separate lifecycles → separate
+blast radius): the team that owns the cluster and the team that ships the workload move on
+different cadences, and a split also makes destroying or replacing the cluster cleaner. The
+`<cloud>/<region>/<env>` key scheme already leaves room to add a component segment
+(e.g. `aws/us-east-1/dev/cluster` and `.../workload`) when that becomes worthwhile.
 
 ## Extending to a third cloud
 

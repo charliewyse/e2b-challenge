@@ -9,11 +9,7 @@ locals {
 module "network" {
   source = "../../../../modules/aws/network"
 
-  create_vpc                  = var.create_vpc
-  name                        = var.cluster_name
-  existing_vpc_id             = var.existing_vpc_id
-  existing_private_subnet_ids = var.existing_private_subnet_ids
-  existing_public_subnet_ids  = var.existing_public_subnet_ids
+  name = var.cluster_name
 
   tags = local.tags
 }
@@ -21,10 +17,9 @@ module "network" {
 module "eks" {
   source = "../../../../modules/aws/eks"
 
-  create_cluster = var.create_cluster
-  cluster_name   = var.cluster_name
-  vpc_id         = module.network.vpc_id
-  subnet_ids     = module.network.private_subnet_ids
+  cluster_name = var.cluster_name
+  vpc_id       = module.network.vpc_id
+  subnet_ids   = module.network.private_subnet_ids
 
   tags = local.tags
 }

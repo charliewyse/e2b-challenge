@@ -1,10 +1,9 @@
 data "aws_availability_zones" "available" {
-  count = var.create_vpc ? 1 : 0
   state = "available"
 }
 
 locals {
-  azs = var.create_vpc ? slice(data.aws_availability_zones.available[0].names, 0, var.availability_zone_count) : []
+  azs = slice(data.aws_availability_zones.available.names, 0, var.availability_zone_count)
 
   # Private (/20-ish) and public (/24-ish) subnets carved from the VPC CIDR, one per AZ.
   private_subnets = [for i in range(var.availability_zone_count) : cidrsubnet(var.vpc_cidr_block, 4, i)]
@@ -12,8 +11,6 @@ locals {
 }
 
 module "vpc" {
-  count = var.create_vpc ? 1 : 0
-
   source  = "terraform-aws-modules/vpc/aws"
   version = "~> 5.0"
 

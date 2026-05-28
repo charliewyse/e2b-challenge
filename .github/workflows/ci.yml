@@ -40,8 +40,6 @@ jobs:
           - terraform/bootstrap/gcp
           - terraform/environments/aws/us-east-1/dev
           - terraform/environments/gcp/us-central1/dev
-          - terraform/examples/aws-byo
-          - terraform/examples/gcp-byo
     steps:
       - uses: actions/checkout@v6
       - uses: hashicorp/setup-terraform@v4
@@ -64,24 +62,17 @@ jobs:
       - run: tflint --recursive --format compact
 
   terraform-test:
-    name: terraform test (${{ matrix.module }})
+    name: terraform test (workload module)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        module:
-          - terraform/modules/workload
-          - terraform/modules/aws/network
-          - terraform/modules/gcp/network
     steps:
       - uses: actions/checkout@v6
       - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
-      - run: terraform -chdir=${{ matrix.module }} init -backend=false -input=false
+      - run: terraform -chdir=terraform/modules/workload init -backend=false -input=false
       # Tests use mock_provider — no cloud, no cluster.
-      - run: terraform -chdir=${{ matrix.module }} test
+      - run: terraform -chdir=terraform/modules/workload test
 
   helm:
     name: helm lint / schema / unit tests

@@ -27,7 +27,7 @@ account rarely start from a blank slate.
 6. [Security model](#security-model)
 7. [Design decisions & rationale](#design-decisions--rationale)
 8. [Setup instructions](#setup-instructions)
-9. [First-apply ordering (read before applying)](#first-apply-ordering-read-before-applying)
+9. [CI/CD & testing](#cicd--testing)
 10. [Validating & operating](#validating--operating)
 11. [Known gaps & next steps](#known-gaps--next-steps)
 
@@ -39,12 +39,10 @@ account rarely start from a blank slate.
 |---|---|
 | Containerized workload on Kubernetes | Helm chart `helm/sre-workload` deployed to EKS/GKE |
 | Terraform, ≥ 2 major clouds, minimal changes | Identical workload module + chart on **AWS and GCP**; only the env directory differs |
-| Reusable modules **and** states | 3-layer module design; remote state per `<cloud>/<region>/<env>` plus a separate workload-only state for BYO |
+| Reusable modules **and** states | 3-layer module design; remote state per `<cloud>/<region>/<env>` |
 | Health checks | startup / liveness / readiness probes derived from probing the real image |
 | Rollout strategy | `RollingUpdate`, `maxUnavailable: 0`, `minReadySeconds`, `progressDeadlineSeconds` |
 | Autoscaling | Horizontal Pod Autoscaler (pods) **and** node-group / node-pool autoscaling (nodes) |
-| Customer may bring a VPC, or want one created | `create_vpc` / `create_network` toggle in the network module |
-| Customer may bring a cluster, or want one created | `create_cluster` toggle in the cluster module |
 | Packaging matters (product offering) | Versioned, standalone-installable Helm chart with a documented values contract |
 | Shipped to a remote customer account | Short-lived token auth (no stored creds), hardened pods, least-privilege defaults |
 
@@ -52,27 +50,19 @@ account rarely start from a blank slate.
 
 ## Architecture at a glance
 
-Three independently-reusable layers. Each has a **create** path *and* a **bring-your-own
-(BYO)** path, selected by a single boolean:
+Three independently-reusable layers — network, cluster, and a cloud-agnostic workload —
+composed per environment:
 
-| Layer | AWS module | GCP module | Create | BYO |
-|-------|-----------|-----------|--------|-----|
-| **Network** | `terraform/modules/aws/network` | `terraform/modules/gcp/network` | VPC + subnets | use existing VPC/subnets |
-| **Cluster** | `terraform/modules/aws/eks` | `terraform/modules/gcp/gke` | managed cluster + nodes | connect to existing cluster |
-| **Workload** | `terraform/modules/workload` → `helm/sre-workload` | *(same, cloud-agnostic)* | install chart | install chart |
+| Layer | AWS module | GCP module | Creates |
+|-------|-----------|-----------|---------|
+| **Network** | `terraform/modules/aws/network` | `terraform/modules/gcp/network` | VPC + subnets (+ Cloud NAT on GCP) |
+| **Cluster** | `terraform/modules/aws/eks` | `terraform/modules/gcp/gke` | managed cluster + private node group |
+| **Workload** | `terraform/modules/workload` → `helm/sre-workload` | *(same, cloud-agnostic)* | installs the Helm chart |
 
-```
- customer situation        create_vpc / create_cluster        what we manage
- ────────────────────────  ─────────────────────────────────  ──────────────────────────
- "set it all up for us"     true  / true                        VPC + cluster + workload
- "we have a VPC"            false / true                        cluster + workload
- "we have a cluster"        false / false                       workload only
- "we have everything"       false / false (examples/*-byo)      workload only, separate state
-```
-
-Because the two toggles are independent, **all four situations are handled by configuration
-alone** — no code forks. Each module exposes *identical outputs* on both the create and BYO
-paths, so the layer above never has to know which path was taken.
+The network and cluster modules are cloud-specific (EKS vs GKE differ), but they expose the
+**same output contract** (`vpc_id`/`network`, subnet/range IDs, `cluster_endpoint`,
+`cluster_ca_certificate`), so the cloud-agnostic workload module and chart deploy onto either
+cluster unchanged. An environment is just these three modules wired together.
 
 ---
 
@@ -86,15 +76,13 @@ terraform/
   bootstrap/
     aws/  gcp/                       One-time: create the hardened remote-state buckets
   modules/
-    aws/network   aws/eks            Create-or-BYO VPC and EKS
-    gcp/network   gcp/gke            Create-or-BYO VPC and GKE
+    aws/network   aws/eks            VPC and EKS
+    gcp/network   gcp/gke            VPC and GKE
     workload/                        Cloud-agnostic helm_release wrapper around the chart
   environments/                      Full-stack compositions, one remote state each
     aws/us-east-1/dev/               Path is <cloud>/<region>/<env>. Add a region by
     gcp/us-central1/dev/             copying the dir (e.g. aws/eu-west-1/dev).
-  examples/
-    aws-byo   gcp-byo                Workload-only into an existing cluster (separate state)
-docs/                                ARCHITECTURE.md, OPERATIONS.md
+docs/                                ARCHITECTURE.md, OPERATIONS.md, CICD.md
 ```
 
 The `<cloud>/<region>/<env>` directory path is mirrored by the remote-state key, so adding a
@@ -287,16 +275,14 @@ registry), independently versionable, and a customer can `helm install` it witho
 Its `values.yaml` doubles as the workload's public contract. Terraform then installs it via
 `helm_release`, so the same artifact serves both "we run it" and "you run it" delivery models.
 
-**Why three layers with create-or-BYO toggles.** The assignment calls out that customers may
-already own a VPC and/or a cluster. Modeling network, cluster, and workload as separate modules
-— each able to *create* or *look up* its resources and emitting identical outputs either way —
-means one composition serves every customer situation without code branches.
+**Why three separate layers.** Modeling network, cluster, and workload as distinct modules with
+a shared output contract keeps each one small and single-responsibility, and lets the
+cloud-agnostic workload module + chart sit unchanged on top of either the EKS or GKE cluster
+module. Composition happens in the environment, not inside the modules.
 
-**Why separate states (and a region directory level).** A team that owns a cluster and a team
-that ships a workload move on different cadences and shouldn't share a state file or blast
-radius. The `examples/*-byo` roots keep the workload in its own state, reading the cluster by
-lookup. The `<cloud>/<region>/<env>` directory + state-key scheme makes a second region a copy
-of a directory, not a refactor.
+**Why a region directory level + state key.** The `<cloud>/<region>/<env>` directory layout is
+mirrored by the remote-state key, so a second region or environment is a directory copy with an
+isolated state — multi-region scaling is a copy, not a refactor.
 
 **Why short-lived token auth.** Storing kubeconfig tokens or cloud keys in Terraform state is a
 common and serious leak. Exec-plugin / metadata tokens are minted per run and never persisted.
@@ -347,7 +333,7 @@ in). Details in [terraform/bootstrap/README.md](terraform/bootstrap/README.md).
 # AWS
 cd terraform/bootstrap/aws
 terraform init
-terraform apply -var region=us-east-1
+terraform apply
 
 # GCP
 cd terraform/bootstrap/gcp
@@ -362,7 +348,6 @@ terraform apply -var project_id=<your-project> -var location=US
 cd terraform/environments/aws/us-east-1/dev
 cp terraform.tfvars.example terraform.tfvars      # adjust values if needed
 terraform init                                     # backend bucket is preset
-terraform apply -target=module.eks                 # see "first-apply ordering" below
 terraform apply
 ```
 
@@ -371,7 +356,6 @@ terraform apply
 cd terraform/environments/gcp/us-central1/dev
 cp terraform.tfvars.example terraform.tfvars      # set project_id
 terraform init
-terraform apply -target=module.gke
 terraform apply
 ```
 
@@ -385,36 +369,6 @@ kubectl -n e2b port-forward svc/sre-workload 8080:80 &
 curl -fsS localhost:8080/                          # → ok
 ```
 
-### Deploying into a customer's existing cluster (BYO)
-
-```bash
-cd terraform/examples/aws-byo      # or terraform/examples/gcp-byo
-terraform init
-terraform apply -var cluster_name=<existing-cluster> -var region=<region>
-```
-
-Or drive the full composition with toggles, e.g. `terraform apply -var create_vpc=false
--var existing_vpc_id=vpc-… ` — each environment's `terraform.tfvars.example` documents the
-BYO-VPC and BYO-cluster blocks.
-
----
-
-## First-apply ordering (read before applying)
-
-Each full-stack composition configures the Helm provider from the cluster module's outputs in
-the *same* configuration. On a clean apply the cluster doesn't exist yet, and Terraform can't
-configure a provider from values that don't exist — so create the cluster first, then the rest:
-
-```bash
-terraform apply -target=module.eks    # (or module.gke)
-terraform apply
-```
-
-Subsequent applies need no targeting. The `examples/*-byo` roots avoid this entirely by keeping
-the workload in a state separate from the cluster — the cleaner production pattern, and the
-reason both styles are included. Full rationale in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-tradeoff-provider-config-from-same-apply-outputs).
-
 ---
 
 ## CI/CD & testing
@@ -422,7 +376,7 @@ reason both styles are included. Full rationale in
 Two GitHub Actions workflows ([`.github/workflows/`](.github/workflows)), detailed in
 [docs/CICD.md](docs/CICD.md):
 
-- **`ci.yml`** (every PR / push) — `fmt`, `validate` (all 6 roots), `tflint`, `terraform test`,
+- **`ci.yml`** (every PR / push) — `fmt`, `validate` (all 4 roots), `tflint`, `terraform test`,
   `helm lint` + `kubeconform` + `helm unittest`, and a `trivy` IaC scan. No cloud credentials
   needed — all static analysis or mocked-provider tests.
 - **`deploy.yml`** (manual) — keyless **OIDC** auth, `plan` → **environment-gated** `apply` of
@@ -430,8 +384,9 @@ Two GitHub Actions workflows ([`.github/workflows/`](.github/workflows)), detail
 
 Tests are weighted to fast, free, deterministic checks (no real infra in CI):
 
-- **`terraform test`** with `mock_provider` — verifies the workload module's wiring and the
-  **bring-your-own invariant** (`create_vpc/create_network = false` passes existing IDs through).
+- **`terraform test`** with `mock_provider` — verifies the workload module's wiring (defaults
+  flow through to the `helm_release`, the chart path resolves, the image tag surfaces, and an
+  invalid `service_type` is rejected).
 - **`helm unittest`** — asserts probes hit `:9090`, the hardened securityContext, `maxUnavailable: 0`,
   HPA bounds, the PDB, and the `ClusterIP` default.
 
@@ -463,8 +418,9 @@ Called out deliberately — these are conscious scope choices, not oversights:
   traffic; out of scope for a single workload but the natural next layer. (The decision to skip
   an ingress controller / service mesh is covered above under
   [Design decisions](#design-decisions--rationale), not a gap.)
-- **Single-stage state in the full-stack envs.** The `*-byo` examples show the cleaner
-  split-state pattern; I'd graduate the full-stack envs to the same split for production.
+- **Single state per environment.** Cluster and workload share one state for simplicity; at
+  larger scale I'd split them (separate states for separate lifecycles) so cluster and workload
+  changes have independent blast radius.
 - **Real-cloud integration tests not wired.** CI runs unit/mock tests only; a scheduled job
   that applies to an ephemeral cluster and asserts the workload serves traffic (Terratest or
   `terraform test` with real providers) would be the next rung up the test pyramid.

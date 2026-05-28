@@ -1,18 +1,5 @@
-# --- Create everything (default) -------------------------------------------
 region        = "us-east-1"
 cluster_name  = "e2b-dev"
 namespace     = "e2b"
 app_image_tag = "latest"
 service_type  = "LoadBalancer"
-
-# create_vpc     = true   # default
-# create_cluster = true   # default
-
-# --- Bring-your-own VPC (example) ------------------------------------------
-# create_vpc                  = false
-# existing_vpc_id             = "vpc-0123456789abcdef0"
-# existing_private_subnet_ids = ["subnet-aaa", "subnet-bbb", "subnet-ccc"]
-# existing_public_subnet_ids  = ["subnet-ddd", "subnet-eee", "subnet-fff"]
-
-# --- Bring-your-own cluster (example) --------------------------------------
-# create_cluster = false      # connects to the EKS cluster named cluster_name
