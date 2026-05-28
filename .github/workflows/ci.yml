@@ -89,6 +89,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-helm@v4
+        with:
+          # Pinned to a known-good pair with the helm-unittest plugin version below.
+          version: v3.15.3
       - name: helm lint
         run: helm lint helm/sre-workload
       - name: kubeconform (schema validation)
@@ -100,7 +103,10 @@ jobs:
             | ./kubeconform -strict -summary -ignore-missing-schemas
       - name: helm unittest
         run: |
-          helm plugin install https://github.com/helm-unittest/helm-unittest
+          # Pin the plugin to match Helm v3.15.x. Newer plugin builds use a plugin.yaml schema
+          # (platformHooks) that only Helm >= 3.16 understands, and newer Helm also enforces
+          # plugin signature verification — both avoided by this known-good pair.
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version v0.5.1
           helm unittest helm/sre-workload
 
   security:
@@ -109,7 +115,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Trivy config scan
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
           scan-ref: .
