@@ -23,5 +23,5 @@ override.tf.json
 # Saved plan artifacts
 *.tfplan
 *.plan
-
-# NOTE: .terraform.lock.hcl is intentionally committed — do not ignore it.
+.terraform.lock.hcl
+**/.terraform.lock.hcl
